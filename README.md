@@ -6,7 +6,7 @@ A Claude Code plugin (mod) that adds a `/git-tree` command. It opens an interact
 
 In a session whose folder is a git repository, type `/git-tree`. To show another repository, name it: `/git-tree ~/code/my-app`.
 
-<img width="579" height="852" alt="image" src="https://github.com/user-attachments/assets/2f171352-5e5c-4a9d-afb8-849503a42aa6" />
+<img width="576" height="852" alt="image" src="https://github.com/user-attachments/assets/1132ba0a-23a9-4d43-abba-b254ec10f676" />
 
 ## What you can do
 
