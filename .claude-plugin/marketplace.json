@@ -1,0 +1,11 @@
+{
+  "name": "git-tree-map",
+  "owner": { "name": "freakin-sage" },
+  "plugins": [
+    {
+      "name": "git-tree",
+      "source": "./",
+      "description": "An interactive map of the repository's git tree in a side panel"
+    }
+  ]
+}

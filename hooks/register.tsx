@@ -527,7 +527,7 @@ export const register: Register = on => {
         )
     }
 
-    // ----- the bar at the bottom -----
+    // ----- the action bar, above the map -----
     const sel = v.selected && r.commits[v.selected.commit] ? v.selected : null
     const selCommit = sel ? r.commits[sel.commit]! : undefined
     const selBranch = A.selectedBranch(g, sel)
@@ -576,16 +576,18 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" gap="sm" height="100%">
-        <Box flexDirection="column" gap="sm" overflowY="scroll" flexGrow={1}>
+        <Box flexDirection="column" gap="sm" flexShrink={0}>
           {header}
           {where}
           {banner ?? ''}
           {legend}
-          {dialog ?? ''}
-          {map}
+          {bar}
           <Text color={ACCENT}>{v.note}</Text>
+          {dialog ?? ''}
         </Box>
-        {bar}
+        <Box flexDirection="column" gap="sm" overflowY="scroll" flexGrow={1}>
+          {map}
+        </Box>
       </Box>
     )
   })

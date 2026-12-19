@@ -32,15 +32,15 @@ A Claude Code plugin. Running `/git-tree` opens a page in the side panel with an
 
 ## Design prototype
 
-[prototype/git-tree-look.html](prototype/git-tree-look.html) shows the intended look. Open it in a browser. It uses made-up history and never touches git. It is a web page, so it does not prove the Claude Code panel can draw the same thing.
+[prototype/git-tree-look.html](prototype/git-tree-look.html) shows the intended look, except that it has the action bar at the bottom. Open it in a browser. It uses made-up history and never touches git. It is a web page, so it does not prove the Claude Code panel can draw the same thing.
 
 Panel, top to bottom:
 
 - Title, with the two map mode buttons: "Local" and "Local + GitHub".
 - A "you are on" line: current branch, commit, and whether there are uncommitted changes.
 - A legend with one labeled chip per branch.
-- The map, then a one-line message about the last action.
-- A bar fixed at the bottom: the selected commit, the action buttons (Go here, New commit, New branch, Remove commit, Merge, Promote, Delete), and the layout arrows.
+- A bar above the map: the selected commit, the action buttons (Go here, New commit, New branch, Remove commit, Merge, Promote, Delete), and the layout arrows.
+- A one-line message about the last action, then the map. Only the map scrolls.
 
 Map marks:
 
