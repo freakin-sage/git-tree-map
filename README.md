@@ -18,6 +18,22 @@ In a session whose folder is a git repository, type `/git-tree`. To show another
 
 The map updates by itself. Uncommitted changes can stay with the commit where you made them, and come back when you return. A merge conflict can be handed to Claude or cancelled.
 
+## Repositories from GitHub
+
+No GitHub sign-in or connection to the plugin is needed: it uses the `git` already on your computer. It doesn't clone from a link, so clone the repository first, then point the plugin at the folder:
+
+```bash
+git clone https://github.com/OWNER/REPO.git
+```
+
+```
+/git-tree REPO
+```
+
+Cloning sets up the remote, so **Local + GitHub** works right away. In that mode the plugin fetches from GitHub (about once a minute) and never pushes.
+
+A private repository needs your computer to be signed in to an account with access (saved credentials, `gh auth login` or an SSH key). If a fetch fails, the panel doesn't say so and shows the remote branches as of the last successful fetch.
+
 ## Install
 
 At the prompt of a Claude Code terminal session:
