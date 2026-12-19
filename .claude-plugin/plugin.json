@@ -1,0 +1,6 @@
+{
+  "name": "git-tree",
+  "version": "0.1.0",
+  "description": "An interactive map of the repository's git tree in a side panel",
+  "types": "./types/index.d.ts"
+}

@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE: throwaway. Question: what should the git-tree side panel look like?
+     Fake history, nothing touches git. Three layouts: ?variant=C|A|B (C is the default) -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>git-tree look (prototype)</title>
+<style>
+  :root{--bg:#1c1d21;--card:#26282e;--line:#3a3d45;--text:#e9e9ec;--dim:#9a9da6;--accent:#f4c95d}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:13px/1.4 -apple-system,system-ui,sans-serif}
+  #panel{max-width:520px;margin:0 auto;padding:12px 12px 230px}
+  .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  header{justify-content:space-between;margin-bottom:8px}
+  h1{font-size:15px;margin:0}
+  button,select,input{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 9px}
+  button{cursor:pointer}
+  button:hover:not(:disabled){border-color:var(--dim)}
+  button:disabled{opacity:.35;cursor:default}
+  button.on,button.primary{background:var(--accent);border-color:var(--accent);color:#1c1d21;font-weight:600}
+  .chip{display:inline-block;border:1.5px solid;border-radius:20px;padding:0 7px;font-size:11px;white-space:nowrap;font-weight:600}
+  .chip.cur{color:#1c1d21!important}
+  .chip.remote{border-style:dashed;font-weight:400}
+  #where{background:var(--card);border-radius:8px;padding:7px 10px;margin-bottom:8px}
+  #note{margin:8px 0;color:var(--accent);min-height:18px}
+  #map{overflow:auto;border:1px solid var(--line);border-radius:8px}
+  #map svg{display:block}
+  .node{cursor:pointer}
+  svg text{fill:var(--text);font:12px -apple-system,system-ui,sans-serif}
+  svg text.dim{fill:var(--dim)}
+  #dock{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line)}
+  #dock>div{max-width:520px;margin:0 auto;padding:8px 12px}
+  #sel{color:var(--dim);margin-bottom:6px}
+  #variants{justify-content:center;border-top:1px dashed var(--line);margin-top:8px;padding-top:6px;color:var(--dim)}
+  #modal{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;padding:16px;z-index:5}
+  #modal>div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;width:100%;max-width:360px}
+  #modal input{width:100%;margin-top:8px}
+  #modal .row{justify-content:flex-end;margin-top:12px}
+</style>
+</head>
+<body>
+<div id="panel">
+  <header class="row"><h1>git-tree <span style="color:var(--dim);font-weight:400">prototype, fake data</span></h1>
+    <div class="row"><button id="mLocal">Local</button><button id="mRemote">Local + GitHub</button></div>
+  </header>
+  <div id="where"></div>
+  <div class="row" id="legend" style="margin-bottom:8px"></div>
+  <div id="map"></div>
+  <div id="note"></div>
+</div>
+<div id="dock"><div>
+  <div id="sel"></div>
+  <div class="row" id="actions"></div>
+  <div class="row" id="variants"></div>
+</div></div>
+<div id="modal"><div></div></div>
+
+<script>
+const COLORS=['#5aa9ff','#ff7eb6','#5fd38d','#c29bff','#ff9f5a','#4fd6d6','#e0d15a'];
+let S;
+function reset(){
+  S={c:{},seq:0,branches:{},main:'main',colors:{},head:null,dirty:false,stash:new Set(),remote:{},mode:'local',sel:null,note:'Click a point to select a commit.'};
+  const a=add('first commit',[]), b=add('add login page',[a]), c=add('style header',[b]);
+  const d=add('try new colors',[c]), e=add('fix typo',[c]), f=add('dark theme',[d]), g=add('search box',[e]);
+  const h=add('payment form',[g]), i=add('card validation',[h]), j=add('footer links',[g]);
+  const t=add('teammate: fix crash',[j]);
+  S.branches={main:j,'new-design':f,payments:i};
+  S.remote={main:g,'new-design':d,'teammate-fix':t};
+  S.head={branch:'main',commit:j};
+}
+function add(msg,parents){const id=(0x3a1f00+(++S.seq)*4099).toString(16).slice(-5);S.c[id]={id,msg,parents,t:S.seq};return id}
+const color=n=>{const k=n.replace('origin/','');if(!(k in S.colors))S.colors[k]=COLORS[Object.keys(S.colors).length%COLORS.length];return S.colors[k]};
+function reach(id){const seen=new Set(),q=[id];while(q.length){const x=q.pop();if(!x||seen.has(x))continue;seen.add(x);q.push(...S.c[x].parents)}return seen}
+function refs(){
+  const names=Object.keys(S.branches).sort((a,b)=>(b===S.main)-(a===S.main));
+  const r=names.map(n=>({name:n,tip:S.branches[n]}));
+  if(S.mode==='remote')for(const n in S.remote)r.push({name:'origin/'+n,tip:S.remote[n],remote:true});
+  return r;
+}
+// Each commit is drawn on one line: main claims shared history first.
+function layout(){
+  const owner={},lanes=[];
+  for(const r of refs()){
+    let x=r.tip,own=false;
+    while(x&&!owner[x]){owner[x]=r.name;own=true;x=S.c[x].parents[0]}
+    if(own)lanes.push(r.name);
+  }
+  const all=new Set();refs().forEach(r=>reach(r.tip).forEach(x=>{all.add(x);if(!owner[x])owner[x]=r.name}));
+  lanes.forEach(color);
+  const commits=[...all].map(x=>S.c[x]).sort((a,b)=>a.t-b.t);
+  return {owner,lanes,commits};
+}
+const owns=id=>{const n=layout().owner[id];return n&&n.startsWith('origin/')?null:n};
+
+// ---------- drawing ----------
+const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+const label=n=>(n===S.main?'★ ':'')+n;
+function tags(id){return refs().filter(r=>r.tip===id)}
+function chipSvg(x,y,r){
+  const text=label(r.name),w=text.length*6.6+14,col=color(r.name),cur=r.name===S.head.branch;
+  return {w,svg:`<rect x="${x}" y="${y-9}" width="${w}" height="18" rx="9" fill="${cur?col:'var(--bg)'}" stroke="${col}" stroke-width="1.5" ${r.remote?'stroke-dasharray="3 2"':''}/><text x="${x+7}" y="${y+4}" style="fill:${cur?'#1c1d21':col};font-weight:600;font-size:11px">${esc(text)}</text>`};
+}
+function node(id,x,y,col,isMain){
+  const head=S.head.commit===id,sel=S.sel===id;
+  return `<g class="node" data-id="${id}"><title>${esc(S.c[id].msg)}</title><circle cx="${x}" cy="${y}" r="14" fill="transparent"/>
+  ${sel?`<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="3 3"/>`:''}
+  ${head?`<circle cx="${x}" cy="${y}" r="10" fill="none" stroke="var(--accent)" stroke-width="2.5"/>`:''}
+  <circle cx="${x}" cy="${y}" r="${isMain?6.5:5.5}" fill="${col}"/></g>`;
+}
+const hollow=(x,y)=>`<circle cx="${x}" cy="${y}" r="6" fill="var(--bg)" stroke="var(--accent)" stroke-width="2" stroke-dasharray="3 2"/>`;
+const pending=()=>{const s=new Set(S.stash);if(S.dirty)s.add(S.head.commit);return s};
+function edges(L,pos,curve){
+  let out='';
+  for(const c of L.commits)c.parents.forEach((p,i)=>{
+    const a=pos[p],b=pos[c.id],n=L.owner[i?p:c.id];
+    out+=`<path d="${curve(a,b,i)}" fill="none" stroke="${color(n)}" stroke-width="${n===S.main?4:2.5}" ${n.startsWith('origin/')?'stroke-dasharray="5 4"':''}/>`;
+  });
+  return out;
+}
+const vCurve=(a,b)=>a[0]===b[0]?`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`:`M${a[0]} ${a[1]}C${a[0]} ${a[1]-30} ${b[0]} ${a[1]-8} ${b[0]} ${a[1]-36}L${b[0]} ${b[1]}`;
+const hCurve=(a,b,merge)=>a[1]===b[1]?`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`:merge
+  ?`M${a[0]} ${a[1]}L${b[0]-40} ${a[1]}C${b[0]-10} ${a[1]} ${b[0]-30} ${b[1]} ${b[0]} ${b[1]}`
+  :`M${a[0]} ${a[1]}C${a[0]+30} ${a[1]} ${a[0]+10} ${b[1]} ${a[0]+40} ${b[1]}L${b[0]} ${b[1]}`;
+
+const VARIANTS={
+ A:{name:'Commit list',draw(L){ // newest on top, one row per commit
+   const rows=[...L.commits].reverse(),gap=36,lw=22,left=20,pos={},pend=pending();
+   let y=20;const hy={};
+   for(const c of rows){if(pend.has(c.id)){hy[c.id]=y;y+=gap}pos[c.id]=[left+L.lanes.indexOf(L.owner[c.id])*lw,y];y+=gap}
+   const tx=left+L.lanes.length*lw+4;let s=edges(L,pos,vCurve);
+   for(const c of rows){
+     const [x,py]=pos[c.id];let cx=tx;
+     if(S.sel===c.id)s=`<rect x="0" y="${py-17}" width="1000" height="34" fill="#ffffff12"/>`+s;
+     if(c.id in hy){s+=`<path d="M${x} ${py}L${x} ${hy[c.id]}" stroke="var(--accent)" stroke-dasharray="3 3"/>`+hollow(x,hy[c.id])+`<text x="${tx}" y="${hy[c.id]+4}" style="fill:var(--accent)">uncommitted changes</text>`}
+     for(const r of tags(c.id)){const k=chipSvg(cx,py,r);s+=k.svg;cx+=k.w+5}
+     s+=`<g class="node" data-id="${c.id}"><text x="${cx}" y="${py+4}" ${S.head.commit===c.id?'style="font-weight:700"':''}>${esc(c.msg)}${S.head.commit===c.id?'  ◀ HEAD':''}</text></g>`+node(c.id,x,py,color(L.owner[c.id]),L.owner[c.id]===S.main);
+   }
+   return `<svg width="${Math.max(470,tx+320)}" height="${y}">${s}</svg>`;
+ }},
+ B:{name:'Metro map',draw(L){ // time runs left to right, one track per branch
+   const step=54,track=58,pos={},pend=pending();let s='';
+   L.commits.forEach((c,i)=>pos[c.id]=[40+i*step,44+L.lanes.indexOf(L.owner[c.id])*track]);
+   s+=edges(L,pos,hCurve);
+   const used={};
+   for(const c of L.commits){
+     const [x,y]=pos[c.id];
+     if(pend.has(c.id))s+=`<path d="M${x} ${y}L${x+24} ${y+24}" stroke="var(--accent)" stroke-dasharray="3 3"/>`+hollow(x+24,y+24);
+     s+=node(c.id,x,y,color(L.owner[c.id]),L.owner[c.id]===S.main);
+     let ty=y-24;for(const r of tags(c.id)){const w=label(r.name).length*6.6+14;s+=chipSvg(Math.max(2,x-w/2),ty,r).svg;ty+=used[c.id]?0:-19}
+     if(S.head.commit===c.id)s+=`<text x="${x-19}" y="${y+27}" style="fill:var(--accent);font-weight:700">HEAD</text>`;
+   }
+   return `<svg width="${Math.max(470,L.commits.length*step+90)}" height="${Math.max(220,44+L.lanes.length*track)}">${s}</svg>`;
+ }},
+ C:{name:'Branch columns',draw(L){ // one column per branch with its name on top
+   const col=Math.max(104,470/L.lanes.length),gap=46,pos={},pend=pending();
+   const rows=[...L.commits].reverse();let y=62;const hy={};
+   for(const c of rows){if(pend.has(c.id)){hy[c.id]=y;y+=gap}pos[c.id]=[col*L.lanes.indexOf(L.owner[c.id])+col/2,y];y+=gap}
+   let s='';
+   L.lanes.forEach((n,i)=>{const x=col*i,cur=n===S.head.branch;
+     s+=`<rect x="${x+3}" y="4" width="${col-6}" height="${y-14}" rx="10" fill="${color(n)}" opacity="${cur?.14:.05}"/>`;
+     const w=label(n).length*6.6+14;s+=chipSvg(x+(col-w)/2,22,{name:n,remote:n.startsWith('origin/')}).svg;
+     if(cur)s+=`<text class="dim" x="${x+col/2}" y="44" text-anchor="middle" style="font-size:10px">you are here</text>`;});
+   s+=edges(L,pos,vCurve);
+   for(const c of rows){const [x,py]=pos[c.id];
+     if(c.id in hy)s+=`<path d="M${x} ${py}L${x} ${hy[c.id]}" stroke="var(--accent)" stroke-dasharray="3 3"/>`+hollow(x,hy[c.id]);
+     s+=node(c.id,x,py,color(L.owner[c.id]),L.owner[c.id]===S.main);
+     s+=`<text class="dim" x="${x+14}" y="${py+4}" style="font-size:10px">${S.head.commit===c.id?'HEAD':c.id}</text>`;
+     const extra=tags(c.id).filter(r=>!L.lanes.includes(r.name));
+     extra.forEach((r,k)=>s+=chipSvg(x+10,py-16-k*19,r).svg);
+   }
+   return `<svg width="${col*L.lanes.length}" height="${y}">${s}</svg>`;
+ }}
+};
+let V=(new URLSearchParams(location.search).get('variant')||'C').toUpperCase();
+if(!VARIANTS[V])V='C';
+let fresh=true; // metro map opens at the newest end
+
+// ---------- actions ----------
+const $=q=>document.querySelector(q);
+function ask({title,text='',fields=[],buttons}){
+  const m=$('#modal'),box=m.firstElementChild;
+  box.innerHTML=`<b>${esc(title)}</b><div style="color:var(--dim);margin-top:4px">${esc(text)}</div>`+fields.map((f,i)=>`<input id="f${i}" placeholder="${esc(f)}">`).join('')+'<div class="row"></div>';
+  buttons.forEach(([name,fn],i)=>{const b=document.createElement('button');b.textContent=name;if(!i)b.className='primary';
+    b.onclick=()=>{const v=fields.map((_,k)=>box.querySelector('#f'+k).value.trim());if(fn&&v.some(x=>!x)){box.querySelector('input').focus();return}m.style.display='none';if(fn)fn(...v);render()};
+    box.lastElementChild.appendChild(b)});
+  m.style.display='flex';box.querySelector('input')?.focus();
+}
+const say=t=>S.note=t;
+const nameFree=n=>{if(S.branches[n]){say(`A branch called ${n} already exists. Nothing changed.`);return false}return true};
+function moveTo(id){
+  S.head={branch:owns(id),commit:id};S.dirty=S.stash.delete(id);
+  say(`Moved to ${id} on ${S.head.branch}.`+(S.dirty?' Your set-aside changes are back.':''));
+}
+function goHere(){
+  const id=S.sel;
+  if(!S.dirty)return moveTo(id);
+  ask({title:'You have uncommitted changes',text:'What should happen to them?',buttons:[
+    ['Move without committing',()=>{S.stash.add(S.head.commit);S.dirty=false;moveTo(id)}],
+    ['Commit and move',()=>newCommit(()=>moveTo(id))],
+    ['Cancel']]});
+}
+function newBranch(){
+  ask({title:'New branch',text:`Starts at ${S.head.commit}, where HEAD is.`,fields:['branch name'],buttons:[['Create',n=>{
+    if(!nameFree(n))return;S.branches[n]=S.head.commit;color(n);S.head.branch=n;say(`Created ${n} and moved onto it.`)}],['Cancel']]});
+}
+function newCommit(after){
+  const old=S.branches[S.head.branch]!==S.head.commit;
+  setTimeout(()=>ask({title:'New commit',text:old?'You are on an old commit, so this starts a new side branch.':`Commits all changes to ${S.head.branch}.`,
+    fields:old?['commit message','new branch name']:['commit message'],buttons:[['Commit',(msg,n)=>{
+      if(old&&!nameFree(n))return;const id=add(msg,[S.head.commit]);if(old){color(n);S.head.branch=n}
+      S.branches[S.head.branch]=id;S.head.commit=id;S.dirty=false;say(`Committed to ${S.head.branch}.`);if(after)after()}],['Cancel']]}));
+}
+function merge(other){
+  const cur=S.head.branch;
+  if(S.branches[cur]!==S.head.commit)return say('Move to the latest commit of your branch before merging.');
+  if(reach(S.head.commit).has(S.branches[other]))return say(`${cur} already contains ${other}.`);
+  ask({title:`Merge ${other} into ${cur}?`,text:`${cur} gets a merge commit that joins the two lines.`,buttons:[['Merge',()=>{
+    const id=add(`merge ${other}`,[S.head.commit,S.branches[other]]);S.branches[cur]=id;S.head.commit=id;say(`Merged ${other} into ${cur}.`+ghWarn())}],['Cancel']]});
+}
+function removeBlock(){
+  const id=S.head.commit,c=S.c[id],cur=S.head.branch,tip=S.branches[cur],mine=reach(tip);
+  if(S.dirty)return 'commit your changes first';
+  if(!c.parents.length)return 'the first commit cannot be removed';
+  if(c.parents.length>1&&id!==tip)return 'only the latest merge commit can be removed';
+  const out=Object.entries(S.branches).some(([n,t])=>n!==cur&&(t===id||[...reach(t)].some(x=>!mine.has(x)&&S.c[x].parents.includes(id))));
+  if(out)return 'a branch comes out of this commit';
+  return '';
+}
+function remove(){
+  const id=S.head.commit,cur=S.head.branch;
+  ask({title:`Remove "${S.c[id].msg}"?`,text:`It is permanently deleted from ${cur}.`,buttons:[['Remove',()=>{
+    const tip=S.branches[cur],map={[id]:S.c[id].parents[0]};
+    [...reach(tip)].map(x=>S.c[x]).sort((a,b)=>a.t-b.t).forEach(c=>{
+      if(c.id===id||!c.parents.some(p=>map[p]))return;
+      const n=add(c.msg,c.parents.map(p=>map[p]||p));S.c[n].t=c.t+.5;map[c.id]=n});
+    S.branches[cur]=map[tip]||tip;S.head.commit=S.branches[cur];S.sel=null;say(`Removed. You are on the latest commit of ${cur}.`+ghWarn())}],['Cancel']]});
+}
+function promote(n){
+  let old='old-main',k=2;while(S.branches[old])old='old-main-'+k++;
+  ask({title:`Make ${n} the main branch?`,text:`${n} is renamed to main. The current main becomes ${old}.`,buttons:[['Promote',()=>{
+    color(old);const mainColor=S.colors.main,sideColor=color(n);
+    S.branches[old]=S.branches.main;S.branches.main=S.branches[n];delete S.branches[n];
+    S.colors.main=sideColor;S.colors[old]=mainColor;
+    if(S.head.branch==='main')S.head.branch=old;else if(S.head.branch===n)S.head.branch='main';
+    say(`${n} is now main.`+ghWarn())}],['Cancel']]});
+}
+function del(n){
+  const others=new Set();Object.entries(S.branches).forEach(([m,t])=>{if(m!==n)reach(t).forEach(x=>others.add(x))});
+  const lost=[...reach(S.branches[n])].filter(x=>!others.has(x)).length;
+  ask({title:`Delete branch ${n}?`,text:lost?`Warning: ${lost} commit(s) exist nowhere else and will be lost.`:'All its commits also exist elsewhere.',buttons:[['Delete',()=>{delete S.branches[n];say(`Deleted ${n}.`)}],['Cancel']]});
+}
+const ghWarn=()=>' GitHub now differs; push it yourself when ready.';
+
+// ---------- render ----------
+function btn(parent,name,fn,why){
+  const b=document.createElement('button');b.textContent=name;b.disabled=!!why;b.title=why||'';
+  b.onclick=()=>{fn();render()};$(parent).appendChild(b);return b;
+}
+function render(){
+  const L=layout(),cur=S.head.branch,old=S.branches[cur]!==S.head.commit;
+  $('#where').innerHTML=`On <span class="chip cur" style="border-color:${color(cur)};background:${color(cur)}">${esc(label(cur))}</span> at <b>${esc(S.c[S.head.commit].msg)}</b>${old?' <span style="color:var(--dim)">(older commit)</span>':''}${S.dirty?' · <span style="color:var(--accent)">uncommitted changes</span>':''}`;
+  $('#legend').innerHTML=refs().map(r=>`<span class="chip ${r.remote?'remote':''}" style="color:${color(r.name)};border-color:${color(r.name)}">${esc(label(r.name))}</span>`).join('');
+  const keep=[$('#map').scrollLeft,$('#map').scrollTop];
+  $('#map').innerHTML=VARIANTS[V].draw(L);[$('#map').scrollLeft,$('#map').scrollTop]=keep;
+  if(fresh){$('#map').scrollLeft=V==='B'?$('#map').scrollWidth:0;$('#map').scrollTop=0;fresh=false}
+  document.querySelectorAll('.node').forEach(n=>n.onclick=()=>{S.sel=n.dataset.id;render()});
+  $('#note').textContent=S.note;
+  $('#mLocal').className=S.mode==='local'?'on':'';$('#mRemote').className=S.mode==='remote'?'on':'';
+
+  const sel=S.sel&&L.owner[S.sel]?S.sel:null;
+  $('#sel').textContent=sel?`Selected: ${S.c[sel].msg} (${sel}, ${L.owner[sel]})`:'Nothing selected';
+  $('#actions').innerHTML='';
+  btn('#actions','Go here',goHere,!sel?'select a commit':sel===S.head.commit?'you are already here':!owns(sel)?'only on GitHub':'').className='primary';
+  btn('#actions','New commit',()=>newCommit(),S.dirty?'':'no changes to commit');
+  btn('#actions','New branch',newBranch);
+  btn('#actions','Remove commit',remove,removeBlock());
+  const others=Object.keys(S.branches).filter(n=>n!==cur),sides=Object.keys(S.branches).filter(n=>n!==S.main);
+  const pick=(name,list,fn,why)=>{
+    const s=document.createElement('select');s.disabled=!!why||!list.length;s.title=why||'';
+    s.innerHTML=`<option value="">${name}…</option>`+list.map(n=>`<option>${esc(n)}</option>`).join('');
+    s.onchange=()=>{fn(s.value);render()};$('#actions').appendChild(s);
+  };
+  pick('Merge',others,merge,S.dirty?'commit your changes first':'');
+  pick('Promote',sides,promote);
+  pick('Delete',sides.filter(n=>n!==cur),del);
+  btn('#actions','✎ fake an edit',()=>{S.dirty=true;say('Pretend you edited a file.')},S.dirty?'already edited':'');
+  btn('#actions','Reset',()=>reset());
+
+  $('#variants').innerHTML='';
+  const keys=['C','A','B'],go=d=>{V=keys[(keys.indexOf(V)+d+keys.length)%keys.length];try{history.replaceState(null,'','?variant='+V)}catch(e){} // some previews forbid it
+    fresh=true};
+  btn('#variants','←',()=>go(-1));
+  $('#variants').append(`${VARIANTS[V].name} (${keys.indexOf(V)+1}/${keys.length})`);
+  btn('#variants','→',()=>go(1));
+}
+$('#mLocal').onclick=()=>{S.mode='local';render()};
+$('#mRemote').onclick=()=>{S.mode='remote';render()};
+document.addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;const d={ArrowLeft:0,ArrowRight:1}[e.key];if(d!==undefined)document.querySelectorAll('#variants button')[d].click()});
+reset();render();
+</script>
+</body>
+</html>
